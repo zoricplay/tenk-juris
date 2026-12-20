@@ -99,6 +99,7 @@ const TANKS=[
  {id:'dzin',n:'Троцевни џин',d:'Три цеви: пуца три гранате одједном.',need:10,hp:1.15,rl:1.35,shots:[[.07,.55],[0,.55],[-.07,.55]],r:30},
  {id:'ovan',n:'Ован разбијач',d:'Две цеви, јак оклоп и рам којим набија тенкове!',need:20,hp:1.5,rl:1.1,shots:[[.035,.8],[-.035,.8]],r:32,ram:true},
  {id:'srce',n:'Црвено срце',d:'Огромне гранате са великом експлозијом.',need:30,hp:1.8,rl:1.5,shots:[[0,2.2]],r:62,big:true},
+ {id:'prejaka',n:'Прејака цев',d:'Дуга цев и прејака цев пуцају заједно. Најјачи тенк!',need:50,hp:2.2,rl:1.7,shots:[[.03,1],[-.03,2.6]],r:70,big:true},
 ];
 const owned=t=>save.lvl>t.need;
 function myTank(){const t=TANKS.find(t=>t.id===save.tank);return t&&owned(t)?t:TANKS[0]}
@@ -156,10 +157,13 @@ const ETYPES={
  heli:{w:86,h:32,hp:45,sp:75,fire:2.6,dmg:9,v:360,coin:7,col:'#4f6b5a'},
  arty:{w:84,h:36,hp:55,sp:30,fire:4.6,dmg:18,v:640,coin:8,col:'#8a7a5a'},
 };
+// boss on every 10th level; level 50 (and every 50th) is the blue giant with the super cannon
+function bossTier(n){return n%50===0?4:((n/10-1)%3)+1}
+const BCOL=['','#7d8a6a','#6f7a82','#5e5a50','#3a8fc8'];
 function genLevel(n){
   const q=[];const cyc=Math.floor((n-1)/30);
   if(n%10===0){
-    const tier=((n/10-1)%3)+1;
+    const tier=bossTier(n);
     q.push({t:'boss',tier,d:0});
     const esc=['light','medium','rusher'];for(let i=0;i<2+tier;i++)q.push({t:esc[i%3],d:4+i*5});
     return q;
@@ -184,9 +188,9 @@ function spawn(s){
 }
 function spawnBoss(tier){
   const m=1+Math.floor((level-1)/30)*.6;
-  const B=[null,{w:270,h:125,hp:1000,stop:760,name:'ТРОЦЕВНИ ЏИН'},{w:310,h:150,hp:1900,stop:740,name:'ОВАН РАЗБИЈАЧ'},{w:400,h:175,hp:3200,stop:730,name:'ЦРВЕНО СРЦЕ'}][tier];
+  const B=[null,{w:270,h:125,hp:1000,stop:760,name:'ТРОЦЕВНИ ЏИН'},{w:310,h:150,hp:1900,stop:740,name:'ОВАН РАЗБИЈАЧ'},{w:400,h:175,hp:3200,stop:730,name:'ЦРВЕНО СРЦЕ'},{w:420,h:180,hp:5200,stop:720,name:'ПРЕЈАКА ЦЕВ'}][tier];
   enemies.push({type:'boss',tier,x:W+B.w/2+20,y:G,w:B.w,h:B.h,hp:B.hp*m,max:B.hp*m,sp:40,stopX:B.stop,name:B.name,
-    t1:3,t2:5,t3:8,t4:2,mode:'drive',flash:0,dmg:1+(m-1)*.5,coin:120*tier});
+    t1:3,t2:5,t3:8,t4:2,mode:'drive',flash:0,dmg:1+(m-1)*.5,coin:120*tier,charge:0});
   banner={txt:'БОС: '+B.name,t:3};sfx.big();
 }
 
@@ -351,6 +355,14 @@ function bossAI(e,dt){
       e.x-=300*dt;
       if(e.x-e.w/2-30<=P.x+38){if(!P.dead){P.hp-=22*d;P.flash=.2;P.x=Math.max(170,P.x-70);shake=16;sfx.big();if(P.hp<=0){P.hp=0;P.dead=true;explode(P.x,G-20,60,0,'n',true)}}e.mode='back'}
     }else if(e.mode==='back'){e.x+=130*dt;if(e.x>=e.stopX){e.mode='fight';e.t3=9}}
+  }else if(e.tier===4){
+    // long barrel: aimed shells; rear turret: shells at the castle; curved pipes: rockets; super cannon: charges, then a giant shot
+    if(e.t1<=0){e.t1=3;const[ox,oy]=L(240,-140);fireBallistic(ox,oy,P.x,G-20,640,16*d,{err:.12});sfx.eshot()}
+    if(e.t4<=0){e.t4=5;const[ox,oy]=L(-110,-108);fireBallistic(ox,oy,70,G-60,600,15*d,{high:true,err:.07});sfx.eshot()}
+    if(e.t2<=0){e.t2=7;[[-20,-168],[10,-160]].forEach(([lx,ly],i)=>{for(let k=0;k<2;k++)setTimeout(()=>{if(e.hp>0){const[ox,oy]=L(lx,ly);fireBallistic(ox,oy,60+Math.random()*(P.x+80),G,600,11*d,{high:true,err:.05,o:{kind:'rocket'}});sfx.eshot()}},(i*2+k)*280)})}
+    if(e.t3<=0&&!e.charge){e.charge=1.8;banner={txt:'ПАЗИ — ПРЕЈАКА ЦЕВ!',t:1.6};sfx.hit()}
+    if(e.charge){e.charge-=dt;const[ox,oy]=L(225,-78);if(Math.random()<.6)parts.push({x:ox+(Math.random()-.5)*60,y:oy+(Math.random()-.5)*60,vx:0,vy:0,life:.3,max:.3,col:'#7fe3ff',sz:4});
+      if(e.charge<=0){e.charge=0;e.t3=9;fireBallistic(ox,oy,P.x,G-20,560,34*d,{err:.03,o:{r:95,big:true,kind:'mega'}});shake=18;sfx.big()}}
   }else{
     if(e.t1<=0){e.t1=3.4;[[230,-135],[230,-112]].forEach(([lx,ly],i)=>setTimeout(()=>{if(e.hp>0){const[ox,oy]=L(lx,ly);fireBallistic(ox,oy,P.x,G-20,640,20*d,{err:.12,o:{r:60,big:true}});sfx.eshot()}},i*300))}
     if(e.t4<=0){e.t4=.5;const g=Math.random()<.5?[150,-60]:[-120,-120];const[ox,oy]=L(...g),a=Math.atan2(G-25-oy,P.x-ox)+(Math.random()-.5)*.1;shots.push({x:ox,y:oy,vx:Math.cos(a)*460,vy:Math.sin(a)*460,own:'e',dmg:3*d,r:12,kind:'bullet',g:0});sfx.bullet();if(Math.random()<.15)e.t4=2}
@@ -389,6 +401,13 @@ function tankArt(id,ang,rc,col){
     cx.lineWidth=2.5;cx.strokeStyle=INK;for(let i=0;i<3;i++){cx.beginPath();cx.moveTo(-18+i*4,-30);cx.lineTo(-16+i*4,-62);cx.stroke()}
     barrel(bx,by-6,48,9,ang+T.shots[0][0],dk);barrel(bx,by+6,48,9,ang+T.shots[1][0],dk);
     rr(-10,-68,32,40,3);fillStroke(col);rr(-4,-80,20,12,3);fillStroke(col,2.5);
+  }else if(id==='prejaka'){
+    tracks(-60,60,26);rr(-60,-40,120,12,4);fillStroke(col,2.5);
+    rr(-56,-60,20,20,3);fillStroke(col,2.5);barrel(-36,-52,14,5,-.25,'#777');
+    cx.lineWidth=5;cx.strokeStyle=INK;[[-24,-14],[-12,-2]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(a,-40);cx.quadraticCurveTo(a-3,-70,b,-74);cx.stroke()});
+    barrel(bx,by-8,56,8,ang+.03,dk);
+    cx.save();cx.translate(bx,by+6);cx.rotate(-(ang-.03));cx.beginPath();cx.moveTo(4,-7);cx.lineTo(44,-15);cx.lineTo(44,15);cx.lineTo(4,7);cx.closePath();fillStroke(col,2.5);cx.beginPath();cx.ellipse(44,0,4,14,0,0,7);fillStroke('#222',2);cx.restore();
+    rr(-20,-74,36,46,3);fillStroke(col);rr(-12,-66,12,20,2);fillStroke('#bfe4f2',2);
   }else if(id==='srce'){
     tracks(-58,58,28);rr(-58,-44,40,16,4);fillStroke(col,2.5);rr(-16,-44,32,16,4);fillStroke(col,2.5);rr(18,-44,40,16,4);fillStroke(col,2.5);
     rr(-54,-64,22,20,4);fillStroke(col,2.5);barrel(-44,-64,18,5,1.8,'#777');
@@ -471,11 +490,25 @@ function boss3(e,col){
   barrel(150,-62,50,12,-.1,'#666');
   cx.beginPath();cx.moveTo(190,-58);cx.lineTo(230,-10);cx.lineTo(200,0);fillStroke('#888',3);
 }
+function boss4(e,col){
+  tracks(-200,200,52);
+  rr(-195,-74,390,24,6);fillStroke(col,4);
+  rr(-180,-128,56,54,4);fillStroke(col,3);barrel(-124,-108,40,10,-.25,'#666');
+  cx.lineWidth=9;cx.strokeStyle=INK;[[-40,-20],[-10,10]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(a,-74);cx.quadraticCurveTo(a-6,-150,b,-160);cx.stroke()});
+  cx.lineWidth=5;cx.strokeStyle=col;[[-40,-20],[-10,10]].forEach(([a,b])=>{cx.beginPath();cx.moveTo(a,-74);cx.quadraticCurveTo(a-6,-150,b,-160);cx.stroke()});
+  [[-20,-163],[10,-163]].forEach(([x,y])=>{cx.beginPath();cx.arc(x,y,8,0,7);fillStroke(col,3)});
+  barrel(120,-140,120,13,0,'#666');
+  rr(30,-160,92,86,4);fillStroke(col,4);
+  rr(48,-146,30,50,3);fillStroke('#bfe4f2',2.5);cx.beginPath();cx.arc(63,-124,5,0,7);cx.fillStyle=INK;cx.fill();rr(56,-96,14,16,2);fillStroke('#555',2);
+  cx.beginPath();cx.moveTo(122,-98);cx.lineTo(222,-122);cx.lineTo(222,-34);cx.lineTo(122,-58);cx.closePath();fillStroke(col,4);
+  cx.beginPath();cx.ellipse(222,-78,10,40,0,0,7);fillStroke('#222',3);
+  if(e.charge){const k=1-e.charge/1.8;cx.beginPath();cx.ellipse(222,-78,10+k*14,20+k*30,0,0,7);cx.fillStyle=`rgba(127,227,255,${.4+k*.5})`;cx.fill()}
+}
 function drawBoss(e){
   cx.save();cx.translate(e.x,e.y);cx.scale(-1,1);
-  const col=e.flash>0?'#fff':['','#7d8a6a','#6f7a82','#5e5a50'][e.tier];
+  const col=e.flash>0?'#fff':BCOL[e.tier];
   if(e.mode==='charge')cx.translate(Math.random()*4,0);
-  [null,boss1,boss2,boss3][e.tier](e,col);
+  [null,boss1,boss2,boss3,boss4][e.tier](e,col);
   cx.restore();
 }
 function drawBase(){
@@ -514,6 +547,7 @@ function drawShots(){
     if(s.kind==='bullet'){cx.fillStyle='#ffe066';cx.beginPath();cx.arc(s.x,s.y,3,0,7);cx.fill();continue}
     const a=Math.atan2(s.vy,s.vx);cx.save();cx.translate(s.x,s.y);cx.rotate(a);
     if(s.kind==='rocket'){rr(-12,-3,20,6,3);fillStroke('#ddd',1.5);cx.fillStyle='#ff8a1e';cx.beginPath();cx.moveTo(-12,-3);cx.lineTo(-20-Math.random()*6,0);cx.lineTo(-12,3);cx.fill()}
+    else if(s.kind==='mega'){cx.beginPath();cx.arc(0,0,16,0,7);cx.fillStyle='#7fe3ff';cx.fill();cx.beginPath();cx.arc(0,0,9,0,7);cx.fillStyle='#fff';cx.fill()}
     else if(s.kind==='gren'){cx.beginPath();cx.ellipse(0,0,11,7,0,0,7);fillStroke('#e4002b',2)}
     else{cx.beginPath();cx.ellipse(0,0,s.big?11:7,s.big?6:4,0,0,7);fillStroke(s.own==='p'?'#ffd23a':'#444',2)}
     cx.restore();
@@ -593,7 +627,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 const tankSVG=`<svg viewBox="0 0 220 120" class="boss-pic" style="width:min(260px,70%)"><g stroke="#1d1a16" stroke-width="4" stroke-linejoin="round"><text x="70" y="22" font-family="Rubik" font-weight="900" font-size="24" fill="#ffc21a" stroke-width="3">ЈА</text><path d="M88 28v22m-8-8l8 8 8-8" fill="none"/><rect x="40" y="88" width="140" height="28" rx="14" fill="#3d3b36"/><path d="M48 88h124l-8-16H58z" fill="#ffc21a"/><path d="M80 72l6-22h40l8 22z" fill="#ffc21a"/><rect x="128" y="52" width="70" height="10" rx="3" fill="#d99c00"/></g></svg>`;
 function bossPic(t){
   const c=document.createElement('canvas');c.width=460;c.height=220;const g=c.getContext('2d');
-  const sv=[cx,sc,dpr];cx=g;g.translate(230,205);g.scale(.95,.95);const e={tier:t};[null,boss1,boss2,boss3][t](e,['','#7d8a6a','#6f7a82','#5e5a50'][t]);cx=sv[0];
+  const sv=[cx,sc,dpr];cx=g;g.translate(230,205);g.scale(.95,.95);const e={tier:t};[null,boss1,boss2,boss3,boss4][t](e,BCOL[t]);cx=sv[0];
   return c.toDataURL();
 }
 function tankPic(id,o){
@@ -634,7 +668,7 @@ function screen(name){
     h=`<div class="card"><h2>${wasBoss?'Победио си боса!':'Ниво '+level+' пређен!'}</h2>
     <p>Зарадио си <b>● ${earned}</b></p>${coins}
     ${wasBoss&&TANKS.find(t=>t.need===level)?`<p style="font-size:20px"><b>Откључан нови тенк: ${TANKS.find(t=>t.need===level).n}!</b> Изабери га у гаражи.</p><img class="boss-pic" alt="Нови тенк" src="${tankPic(TANKS.find(t=>t.need===level).id,true)}">`:''}
-    ${next%10===0?`<p><b>Пази — следећи ниво је БОС!</b></p><img class="boss-pic" alt="Бос тенк" src="${bossPic(((next/10-1)%3)+1)}">`:''}
+    ${next%10===0?`<p><b>Пази — следећи ниво је БОС!</b></p><img class="boss-pic" alt="Бос тенк" src="${bossPic(bossTier(next))}">`:''}
     <div class="row"><button id="next">Следећи ниво</button><button class="alt" id="sh">Продавница</button><button class="alt" id="gar">Гаража</button><button class="alt" id="menu">Мени</button></div></div>`;
   }else if(name==='lost'){
     h=`<div class="card"><h2>${base.hp<=0?'Тврђава је пала!':'Тенк је уништен!'}</h2><p>Скупио си <b>● ${earned}</b> — купи појачања и пробај опет.</p>${coins}
