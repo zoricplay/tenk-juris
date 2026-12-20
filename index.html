@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Тенк јуриш</title>
-<meta name="claude:search" content="Тенк јуриш is a side-view tank battle game for phones and computers. You drive a yellow tank in front of your castle, drive with arrow buttons, aim the cannon up or down with separate buttons, fire shells and grenades at waves of enemy tanks and helicopters, and fight a giant boss tank every ten levels. Coins earned buy upgrades for the cannon, armor, reload, grenades and castle. Artillery shooter, tower defense style tank game.">
+<meta name="claude:search" content="Тенк јуриш is a side-view tank battle game for phones and computers. You drive a yellow tank in front of your castle, drive with arrow buttons, aim the cannon up or down with separate buttons, fire shells and grenades at waves of enemy tanks and helicopters, and fight a giant boss tank every ten levels. Coins earned buy upgrades for the cannon, armor, reload, grenades and castle, and beaten boss tanks unlock in a garage as new tanks to drive. Artillery shooter, tower defense style tank game.">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -91,11 +91,21 @@ const UPS=[
  {k:'gren',n:'Гранате',d:'Више граната по нивоу',max:6},
  {k:'base',n:'Тврђава',d:'Јача кућа иза тебе',max:8},
 ];
-let save={lvl:1,coins:0,up:{gun:0,armor:0,reload:0,gren:0,base:0}};
+let save={lvl:1,coins:0,tank:'zuti',up:{gun:0,armor:0,reload:0,gren:0,base:0}};
+// player tanks: the boss tanks from the drawings unlock after they are beaten
+// shots: [extra angle, damage multiplier] per barrel
+const TANKS=[
+ {id:'zuti',n:'Жути',d:'Твој први тенк. Један топ.',need:0,hp:1,rl:1,shots:[[0,1]],r:34},
+ {id:'dzin',n:'Троцевни џин',d:'Три цеви: пуца три гранате одједном.',need:10,hp:1.15,rl:1.35,shots:[[.07,.55],[0,.55],[-.07,.55]],r:30},
+ {id:'ovan',n:'Ован разбијач',d:'Две цеви, јак оклоп и рам којим набија тенкове!',need:20,hp:1.5,rl:1.1,shots:[[.035,.8],[-.035,.8]],r:32,ram:true},
+ {id:'srce',n:'Црвено срце',d:'Огромне гранате са великом експлозијом.',need:30,hp:1.8,rl:1.5,shots:[[0,2.2]],r:62,big:true},
+];
+const owned=t=>save.lvl>t.need;
+function myTank(){const t=TANKS.find(t=>t.id===save.tank);return t&&owned(t)?t:TANKS[0]}
 function loadSave(d){
   let s=d&&d.lvl?d:null;
   if(!s){try{s=JSON.parse(localStorage.getItem('tenkjuris')||'null')}catch(e){}}
-  if(s&&s.lvl){save.lvl=s.lvl|0||1;save.coins=s.coins|0;Object.assign(save.up,s.up||{})}
+  if(s&&s.lvl){save.lvl=s.lvl|0||1;save.coins=s.coins|0;if(s.tank)save.tank=s.tank;Object.assign(save.up,s.up||{})}
 }
 function store(){try{localStorage.setItem('tenkjuris',JSON.stringify(save))}catch(e){}}
 window.claude?.hot?.snapshot?.(()=>save);
@@ -135,8 +145,8 @@ const ctrl={left:{x:62,y:470,r:44,p:null},right:{x:166,y:470,r:44,p:null},gren:{
 const BTNS=['left','right','gren','shoot','up','down'],HOLD=['left','right','up','down'];
 
 function stats(){
-  const u=save.up;
-  return{maxhp:100+30*u.armor,dmg:26*(1+.28*u.gun),reload:.85*Math.pow(.87,u.reload),gren:2+u.gren,basehp:120+40*u.base};
+  const u=save.up,T=myTank();
+  return{maxhp:(100+30*u.armor)*T.hp,dmg:26*(1+.28*u.gun),reload:.85*Math.pow(.87,u.reload)*T.rl,gren:2+u.gren,basehp:120+40*u.base};
 }
 const ETYPES={
  light:{w:62,h:32,hp:30,sp:55,fire:3.2,dmg:8,v:560,coin:3,col:'#7f9a5a'},
@@ -234,7 +244,8 @@ function hurt(e,d){
 function muzzle(){const bx=P.x+4,by=G-46,L=46;return[bx+Math.cos(P.ang)*L,by-Math.sin(P.ang)*L]}
 function shoot(){
   if(P.reloadT>0||P.dead||state!=='play')return;const s=stats(),[mx,my]=muzzle();
-  shots.push({x:mx,y:my,vx:Math.cos(P.ang)*PV,vy:-Math.sin(P.ang)*PV,own:'p',dmg:s.dmg,r:34,kind:'shell',g:1});
+  const T=myTank();
+  for(const[da,m]of T.shots){const a=P.ang+da;shots.push({x:mx,y:my,vx:Math.cos(a)*PV,vy:-Math.sin(a)*PV,own:'p',dmg:s.dmg*m,r:T.r,kind:'shell',g:1,big:T.big})}
   P.reloadT=s.reload;P.recoil=1;sfx.shot();smoke(mx,my);
 }
 function grenade(){
@@ -286,6 +297,8 @@ function update(dt){
         if(e.fireT<=0){e.fireT=e.T.fire*(.8+Math.random()*.4);enemyFire(e)}}
     }
   }
+  if(myTank().ram&&!P.dead)for(const e of enemies){if(e.type==='heli'||e.type==='boss'||e.hp<=0)continue;
+    e.ramT=(e.ramT||0)-dt;if(e.x-e.w/2<P.x+60&&e.ramT<=0){e.ramT=.5;hurt(e,22*(1+.28*save.up.gun));e.x+=28;shake=Math.max(shake,6);sfx.hit()}}
   enemies=enemies.filter(e=>e.hp>0);
 
   // shots
@@ -362,15 +375,39 @@ function tracks(x0,x1,h){
   cx.strokeStyle='#22201c';cx.lineWidth=2;cx.setLineDash([4,5]);cx.lineDashOffset=-time*60;rr(x0+2,-h+2,w-4,h-4,h/2);cx.stroke();cx.setLineDash([])
 }
 function barrel(x,y,len,th,ang,col){cx.save();cx.translate(x,y);cx.rotate(-ang);rr(0,-th/2,len,th,3);fillStroke(col||'#555',2.5);cx.beginPath();cx.ellipse(len,0,th*.35,th*.6,0,0,7);fillStroke('#333',2);cx.restore()}
+function tankArt(id,ang,rc,col){
+  const dk='#d99c00',bx=4-rc*Math.cos(ang),by=-46+rc*Math.sin(ang),T=TANKS.find(t=>t.id===id)||TANKS[0];
+  if(id==='dzin'){
+    tracks(-54,54,24);cx.beginPath();cx.moveTo(-58,-20);cx.quadraticCurveTo(-52,-30,-40,-30);cx.lineTo(46,-30);cx.quadraticCurveTo(56,-28,58,-20);cx.lineWidth=3;cx.strokeStyle=INK;cx.stroke();
+    [-40,-24].forEach(x=>{rr(x-3,-48,6,20,2);fillStroke('#777',2);cx.save();cx.translate(x,-48);cx.rotate(-1);rr(-6,-7,30,10,3);fillStroke(col,2);cx.restore()});
+    T.shots.forEach(([da],i)=>barrel(bx,by-10+i*10,46,i===1?11:8,ang+da,dk));
+    rr(-14,-70,36,42,3);fillStroke(col);rr(-6,-62,14,6,2);fillStroke('#333',2);
+  }else if(id==='ovan'){
+    tracks(-52,52,26);
+    cx.save();cx.translate(50,-30);cx.rotate(.35);for(let i=0;i<4;i++){rr(i*6,-6,6,30,1);fillStroke(i%2?'#ffc21a':'#222',1.5)}cx.restore();
+    rr(-50,-50,26,20,3);fillStroke(col);barrel(-50,-42,26,7,Math.PI,'#777');
+    cx.lineWidth=2.5;cx.strokeStyle=INK;for(let i=0;i<3;i++){cx.beginPath();cx.moveTo(-18+i*4,-30);cx.lineTo(-16+i*4,-62);cx.stroke()}
+    barrel(bx,by-6,48,9,ang+T.shots[0][0],dk);barrel(bx,by+6,48,9,ang+T.shots[1][0],dk);
+    rr(-10,-68,32,40,3);fillStroke(col);rr(-4,-80,20,12,3);fillStroke(col,2.5);
+  }else if(id==='srce'){
+    tracks(-58,58,28);rr(-58,-44,40,16,4);fillStroke(col,2.5);rr(-16,-44,32,16,4);fillStroke(col,2.5);rr(18,-44,40,16,4);fillStroke(col,2.5);
+    rr(-54,-64,22,20,4);fillStroke(col,2.5);barrel(-44,-64,18,5,1.8,'#777');
+    barrel(bx,by-8,54,13,ang,dk);barrel(bx,by+8,54,11,ang,dk);
+    rr(-22,-80,44,52,4);fillStroke(col);
+    cx.save();cx.translate(-4,-54);cx.beginPath();cx.moveTo(-8,-14);cx.lineTo(13,0);cx.lineTo(-8,14);cx.closePath();cx.lineWidth=5;cx.strokeStyle='#e4002b';cx.stroke();circ(-1,0,3,'#e4002b');cx.restore();
+  }else{
+    tracks(-40,40,22);
+    cx.beginPath();cx.moveTo(-36,-22);cx.lineTo(36,-22);cx.lineTo(30,-34);cx.lineTo(-32,-34);cx.closePath();fillStroke(col);
+    barrel(bx,by,46,9,ang,dk);
+    cx.beginPath();cx.moveTo(-20,-34);cx.lineTo(-16,-54);cx.lineTo(18,-54);cx.lineTo(24,-34);cx.closePath();fillStroke(col);
+    rr(-6,-60,12,7,3);fillStroke(dk,2);
+  }
+}
+function circ(x,y,r,c){cx.beginPath();cx.arc(x,y,r,0,7);cx.fillStyle=c;cx.fill()}
 function drawPlayer(){
   cx.save();cx.translate(P.x,G);
   if(P.dead){cx.globalAlpha=.6;cx.filter='grayscale(1) brightness(.5)'}
-  const rc=P.recoil*4;
-  tracks(-40,40,22);
-  cx.beginPath();cx.moveTo(-36,-22);cx.lineTo(36,-22);cx.lineTo(30,-34);cx.lineTo(-32,-34);cx.closePath();fillStroke(P.flash>0?'#fff':'#ffc21a');
-  barrel(4-rc*Math.cos(P.ang),-46+rc*Math.sin(P.ang),46,9,P.ang,'#d99c00');
-  cx.beginPath();cx.moveTo(-20,-34);cx.lineTo(-16,-54);cx.lineTo(18,-54);cx.lineTo(24,-34);cx.closePath();fillStroke(P.flash>0?'#fff':'#ffc21a');
-  rr(-6,-60,12,7,3);fillStroke('#d99c00',2);
+  tankArt(myTank().id,P.ang,P.recoil*4,P.flash>0?'#fff':'#ffc21a');
   cx.restore();
   // "ja" arrow like the drawing
   if(time<6&&state==='play'){cx.save();cx.globalAlpha=Math.min(1,6-time);cx.fillStyle='#ffc21a';cx.strokeStyle=INK;cx.lineWidth=4;cx.font='900 28px Rubik,sans-serif';cx.textAlign='center';
@@ -559,13 +596,22 @@ function bossPic(t){
   const sv=[cx,sc,dpr];cx=g;g.translate(230,205);g.scale(.95,.95);const e={tier:t};[null,boss1,boss2,boss3][t](e,['','#7d8a6a','#6f7a82','#5e5a50'][t]);cx=sv[0];
   return c.toDataURL();
 }
+function tankPic(id,o){
+  const c=document.createElement('canvas');c.width=300;c.height=150;const sv=cx;cx=c.getContext('2d');
+  cx.translate(150,138);cx.scale(1.4,1.4);if(!o)cx.filter='brightness(0)';tankArt(id,.35,0,'#ffc21a');cx=sv;return c.toDataURL();
+}
 function screen(name){
   ui.classList.add('show');let h='';
   const coins=`<span class="coins"><b>●</b> ${save.coins}</span>`;
   if(name==='menu'){
     h=`<div class="card"><h1>ТЕНК ЈУРИШ</h1>${tankSVG}<p>Чувај тврђаву! Сваки 10. ниво стиже <b>БОС</b> тенк.</p>${coins}
-    <div class="row"><button id="go">${save.lvl>1?'Настави — ниво '+save.lvl:'Играј!'}</button><button class="alt" id="lv">Нивои</button><button class="alt" id="sh">Продавница</button></div>
+    <div class="row"><button id="go">${save.lvl>1?'Настави — ниво '+save.lvl:'Играј!'}</button><button class="alt" id="lv">Нивои</button><button class="alt" id="sh">Продавница</button><button class="alt" id="gar">Гаража</button></div>
     <div class="row"><button class="alt" id="help">Како се игра</button>${fsOK()?'<button class="alt" id="fs">Цео екран</button>':''}</div></div>`;
+  }else if(name==='garage'){
+    h=`<div class="card"><h2>Гаража</h2><p>Победи боса и вози његов тенк!</p><div class="shop">${TANKS.map(t=>{const o=owned(t),sel=myTank().id===t.id;
+      return`<div class="it" style="${o?'':'opacity:.55'}"><img src="${tankPic(t.id,o)}" alt="${t.n}" style="width:100%;height:auto"><h3>${o?t.n:'???'}</h3><small>${o?t.d:'Победи боса на нивоу '+t.need+' да откључаш овај тенк.'}</small>
+      <button data-t="${t.id}" ${!o||sel?'disabled':''}>${sel?'Изабран':o?'Изабери':'Закључано'}</button></div>`}).join('')}</div>
+      <div class="row"><button id="back">Назад</button></div></div>`;
   }else if(name==='help'){
     h=`<div class="card"><h2>Како се игра</h2>
     <p><b>Велико жуто дугме</b> — пуцај из топа (држи за пуцање стално).</p>
@@ -587,8 +633,9 @@ function screen(name){
     const wasBoss=level%10===0,next=level+1;
     h=`<div class="card"><h2>${wasBoss?'Победио си боса!':'Ниво '+level+' пређен!'}</h2>
     <p>Зарадио си <b>● ${earned}</b></p>${coins}
+    ${wasBoss&&TANKS.find(t=>t.need===level)?`<p style="font-size:20px"><b>Откључан нови тенк: ${TANKS.find(t=>t.need===level).n}!</b> Изабери га у гаражи.</p><img class="boss-pic" alt="Нови тенк" src="${tankPic(TANKS.find(t=>t.need===level).id,true)}">`:''}
     ${next%10===0?`<p><b>Пази — следећи ниво је БОС!</b></p><img class="boss-pic" alt="Бос тенк" src="${bossPic(((next/10-1)%3)+1)}">`:''}
-    <div class="row"><button id="next">Следећи ниво</button><button class="alt" id="sh">Продавница</button><button class="alt" id="menu">Мени</button></div></div>`;
+    <div class="row"><button id="next">Следећи ниво</button><button class="alt" id="sh">Продавница</button><button class="alt" id="gar">Гаража</button><button class="alt" id="menu">Мени</button></div></div>`;
   }else if(name==='lost'){
     h=`<div class="card"><h2>${base.hp<=0?'Тврђава је пала!':'Тенк је уништен!'}</h2><p>Скупио си <b>● ${earned}</b> — купи појачања и пробај опет.</p>${coins}
     <div class="row"><button id="retry">Покушај поново</button><button class="alt" id="sh">Продавница</button><button class="alt" id="menu">Мени</button></div></div>`;
@@ -597,11 +644,12 @@ function screen(name){
   }
   ui.innerHTML=h;ui.scrollTop=0;
   const on=(id,f)=>{const el=document.getElementById(id);if(el)el.onclick=()=>{audio();sfx.coin();f()}};
-  on('go',()=>startLevel(save.lvl));on('lv',()=>screen('levels'));on('sh',()=>{shopFrom=name;screen('shop')});on('help',()=>screen('help'));
+  on('go',()=>startLevel(save.lvl));on('lv',()=>screen('levels'));on('sh',()=>{shopFrom=name;screen('shop')});on('help',()=>screen('help'));on('gar',()=>screen('garage'));
   on('fs',()=>{const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;try{const r=f.call(d);if(r&&r.then)r.then(()=>{try{window.screen.orientation?.lock?.('landscape')?.catch(()=>{})}catch(e){}}).catch(()=>{})}catch(e){}});
   on('back',()=>{if(name==='shop'&&shopFrom==='won')startLevel(level+1);else if(name==='shop'&&shopFrom==='lost')startLevel(level);else screen('menu')});
   on('next',()=>startLevel(level+1));on('retry',()=>startLevel(level));on('menu',()=>{state='menu';screen('menu')});
   on('resume',()=>{paused=false;ui.classList.remove('show')});
+  ui.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{audio();sfx.win();save.tank=b.dataset.t;store();screen('garage')});
   ui.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{audio();startLevel(+b.dataset.l)});
   ui.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const k=b.dataset.u,c=cost(save.up[k]);if(save.coins>=c){save.coins-=c;save.up[k]++;store();audio();sfx.win();screen('shop')}});
 }
