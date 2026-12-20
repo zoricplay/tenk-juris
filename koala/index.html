@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Коала командант</title>
-<meta name="claude:search" content="Коала командант is a side-view tank game for children on phones and computers. A koala and a boy commander drive an Australian tank on the beach, aim with a joystick, fire shells and call jet strikes at ships, landing boats, crocodile tanks and planes from made-up countries, while friendly sharks eat enemy boats. Every ten levels a giant boss arrives, and coins buy upgrades such as a kangaroo helper tank. Artillery shooter and tower defense style game.">
+<meta name="claude:search" content="Коала командант is a side-view tank game for children on phones and computers. A koala and a boy commander drive an Australian tank on the beach, drive with arrow buttons, aim the cannon up or down with separate buttons, fire shells and call jet strikes at ships, landing boats, crocodile tanks and planes from made-up countries, while friendly sharks eat enemy boats. Every ten levels a giant boss arrives, and coins buy upgrades such as a kangaroo helper tank. Artillery shooter and tower defense style game.">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -151,7 +151,9 @@ const sfx={
 /* ---------- game state ---------- */
 let state='menu',level=1,nat=NATS[0],P,base,enemies=[],shots=[],parts=[],texts=[],queue=[],jets=[],sharks=[],roos=[],spawnT=0,shake=0,endT=0,banner=null,earned=0,time=0,paused=false;
 const keys={};
-const ctrl={shoot:{x:92,y:462,r:58,p:null},air:{x:712,y:470,r:46,p:null},joy:{x:868,y:446,r:64,p:null,dx:0,dy:0},pause:{x:928,y:30,r:22}};
+// left thumb drives, right thumb aims and shoots
+const ctrl={left:{x:62,y:470,r:44,p:null},right:{x:166,y:470,r:44,p:null},air:{x:640,y:474,r:42,p:null},shoot:{x:756,y:462,r:56,p:null},up:{x:892,y:410,r:40,p:null},down:{x:892,y:496,r:40,p:null},pause:{x:928,y:30,r:22}};
+const BTNS=['left','right','air','shoot','up','down'],HOLD=['left','right','up','down'];
 
 function stats(){
   const u=save.up;
@@ -284,11 +286,11 @@ function update(dt){
   if(banner){banner.t-=dt;if(banner.t<=0)banner=null}
   if(state!=='play'||paused)return;
 
-  let mv=ctrl.joy.p!=null?ctrl.joy.dx:0,am=ctrl.joy.p!=null?-ctrl.joy.dy:0;
+  let mv=(ctrl.right.p!=null)-(ctrl.left.p!=null),am=(ctrl.up.p!=null)-(ctrl.down.p!=null);
   if(keys.ArrowLeft||keys.a)mv=-1;if(keys.ArrowRight||keys.d)mv=1;if(keys.ArrowUp||keys.w)am=1;if(keys.ArrowDown||keys.s)am=-1;
   if(!P.dead){
     P.x=Math.min(SHORE-110,Math.max(180,P.x+mv*170*dt));
-    P.ang=Math.min(1.4,Math.max(.05,P.ang+am*1.2*dt));
+    P.ang=Math.min(1.4,Math.max(-.7,P.ang+am*1.1*dt));
     if(ctrl.shoot.p!=null||keys[' '])shoot();
     if(keys.g){callJets();keys.g=false}
   }
@@ -571,19 +573,18 @@ function drawParts(){
   for(const t of texts){cx.globalAlpha=Math.min(1,t.t*2);cx.fillStyle=t.col;cx.strokeText(t.txt,t.x,t.y);cx.fillText(t.txt,t.x,t.y)}cx.globalAlpha=1;
 }
 function btn(c,active){cx.beginPath();cx.arc(c.x,c.y,c.r,0,7);cx.fillStyle=active?'#ffffffee':'#ffffff99';cx.fill();cx.lineWidth=4;cx.strokeStyle='#fff';cx.stroke()}
+function arrow(c,an){btn(c,c.p!=null);cx.save();cx.translate(c.x,c.y);cx.rotate(an);cx.fillStyle='#1c2228';cx.beginPath();cx.moveTo(0,-18);cx.lineTo(16,10);cx.lineTo(-16,10);cx.closePath();cx.fill();cx.restore()}
 function drawControls(){
-  const s=ctrl.shoot,a=ctrl.air,j=ctrl.joy;
+  const s=ctrl.shoot,a=ctrl.air;
+  arrow(ctrl.left,-Math.PI/2);arrow(ctrl.right,Math.PI/2);arrow(ctrl.up,0);arrow(ctrl.down,Math.PI);
+  cx.fillStyle='#fff';cx.font='13px "Russo One",sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle='#000a';
+  txt('ВОЖЊА',(ctrl.left.x+ctrl.right.x)/2,ctrl.left.y-ctrl.left.r-8);txt('НИШАН',ctrl.up.x,ctrl.up.y-ctrl.up.r-8);
   btn(s,s.p!=null);circ(cx,s.x,s.y,s.r*.45,'#ffcd00');
   const rf=P.reloadT/stats().reload;if(rf>0){cx.beginPath();cx.arc(s.x,s.y,s.r-6,-Math.PI/2,-Math.PI/2+Math.PI*2*(1-rf));cx.lineWidth=6;cx.strokeStyle='#e4002b';cx.stroke()}
-  cx.fillStyle='#003d1c';cx.font='15px "Russo One",sans-serif';cx.textAlign='center';cx.fillText('ПУЦАЈ',s.x,s.y+6);
-  btn(a,a.p!=null);cx.save();cx.globalAlpha=P.air>0&&P.airT<=0?1:.35;cx.translate(a.x,a.y);cx.rotate(-Math.PI/2);cx.scale(.9,.9);drawJet({x:0,y:0});cx.restore();
-  circ(cx,a.x+a.r*.72,a.y-a.r*.72,15,'#e4002b');cx.fillStyle='#fff';cx.font='16px "Russo One",sans-serif';cx.fillText(P.air,a.x+a.r*.72,a.y-a.r*.72+6);
-  cx.fillStyle='#fff';cx.font='13px "Russo One",sans-serif';cx.lineWidth=4;cx.strokeStyle='#000a';cx.strokeText('АВИОНИ',a.x,a.y+a.r+16);cx.fillText('АВИОНИ',a.x,a.y+a.r+16);
-  btn(j,j.p!=null);cx.fillStyle='#1c2228';
-  const ar=(x,y,an)=>{cx.save();cx.translate(x,y);cx.rotate(an);cx.beginPath();cx.moveTo(0,-8);cx.lineTo(9,4);cx.lineTo(-9,4);cx.closePath();cx.fill();cx.restore()};
-  ar(j.x,j.y-j.r+14,0);ar(j.x,j.y+j.r-14,Math.PI);ar(j.x-j.r+14,j.y,-Math.PI/2);ar(j.x+j.r-14,j.y,Math.PI/2);
-  const kx=j.x+j.dx*j.r*.55,ky=j.y+j.dy*j.r*.55;circ(cx,kx,ky,22,'#ffcd00');cx.lineWidth=3;cx.strokeStyle='#1c2228';cx.beginPath();cx.arc(kx,ky,22,0,7);cx.stroke();
-  cx.beginPath();cx.moveTo(kx-9,ky);cx.lineTo(kx+9,ky);cx.moveTo(kx,ky-9);cx.lineTo(kx,ky+9);cx.stroke();
+  cx.fillStyle='#003d1c';cx.font='15px "Russo One",sans-serif';cx.fillText('ПУЦАЈ',s.x,s.y+6);
+  btn(a,a.p!=null);cx.save();cx.globalAlpha=P.air>0&&P.airT<=0?1:.35;cx.translate(a.x,a.y);cx.rotate(-Math.PI/2);cx.scale(.8,.8);drawJet({x:0,y:0});cx.restore();
+  circ(cx,a.x+a.r*.72,a.y-a.r*.72,14,'#e4002b');cx.fillStyle='#fff';cx.font='15px "Russo One",sans-serif';cx.fillText(P.air,a.x+a.r*.72,a.y-a.r*.72+5);
+  cx.font='13px "Russo One",sans-serif';cx.lineWidth=4;cx.strokeStyle='#000a';txt('АВИОНИ',a.x,a.y+a.r+15);
 }
 function txt(s,x,y){cx.strokeText(s,x,y);cx.fillText(s,x,y)}
 function drawHUD(){
@@ -615,18 +616,18 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);dr
 
 /* ---------- input ---------- */
 function pos(ev){return[(ev.clientX-offX)/sc,(ev.clientY-offY)/sc]}
-function setJoy(x,y){const j=ctrl.joy;let dx=(x-j.x)/j.r,dy=(y-j.y)/j.r;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}j.dx=Math.abs(dx)<.18?0:dx;j.dy=Math.abs(dy)<.18?0:dy}
+function which(x,y,list){let b=null,bd=1e9;for(const k of list){const c=ctrl[k],d=Math.hypot(x-c.x,y-c.y);if(d<c.r+22&&d<bd){bd=d;b=k}}return b}
 cv.addEventListener('pointerdown',ev=>{
-  audio();if(state!=='play')return;ev.preventDefault();const[x,y]=pos(ev),hit=c=>Math.hypot(x-c.x,y-c.y)<c.r+14;
+  audio();if(state!=='play')return;ev.preventDefault();const[x,y]=pos(ev);
   if(Math.hypot(x-ctrl.pause.x,y-ctrl.pause.y)<34){pauseGame();return}
   if(paused)return;
-  if(hit(ctrl.shoot)){ctrl.shoot.p=ev.pointerId;shoot()}
-  else if(hit(ctrl.air)){ctrl.air.p=ev.pointerId;callJets()}
-  else if(Math.hypot(x-ctrl.joy.x,y-ctrl.joy.y)<ctrl.joy.r+40||(x>W*.45&&y>G-20)){ctrl.joy.p=ev.pointerId;setJoy(x,y)}
+  const k=which(x,y,BTNS);if(!k)return;ctrl[k].p=ev.pointerId;
+  if(k==='shoot')shoot();if(k==='air')callJets();
   try{cv.setPointerCapture(ev.pointerId)}catch(e){}
 });
-cv.addEventListener('pointermove',ev=>{if(ctrl.joy.p===ev.pointerId){const[x,y]=pos(ev);setJoy(x,y)}});
-function up(ev){for(const k of['shoot','air','joy'])if(ctrl[k].p===ev.pointerId){ctrl[k].p=null;if(k==='joy'){ctrl.joy.dx=0;ctrl.joy.dy=0}}}
+// a finger can slide between the two driving or the two aiming buttons
+cv.addEventListener('pointermove',ev=>{const k0=HOLD.find(k=>ctrl[k].p===ev.pointerId);if(!k0)return;const[x,y]=pos(ev),grp=k0==='left'||k0==='right'?['left','right']:['up','down'],k=which(x,y,grp);if(k&&k!==k0){ctrl[k0].p=null;ctrl[k].p=ev.pointerId}});
+function up(ev){for(const k of BTNS)if(ctrl[k].p===ev.pointerId)ctrl[k].p=null}
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 addEventListener('keydown',e=>{audio();keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(e.key==='Escape'||e.key==='p')pauseGame();if(e.key===' ')e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false});
@@ -649,9 +650,9 @@ function screen(name){
     <div class="row"><button class="alt" id="help">Како се игра</button>${fsOK()?'<button class="alt" id="fs">Цео екран</button>':''}</div></div>`;
   }else if(name==='help'){
     h=`<div class="card"><h2>Како се игра</h2>
-    <p><b>Лево дугме</b> — пуцај (држи за пуцање стално).</p>
+    <p><b>Велико дугме</b> — пуцај (држи за пуцање стално).</p>
     <p><b>Дугме „Авиони“</b> — аустралијски авиони гађају непријатеље ракетама.</p>
-    <p><b>Десно дугме</b> — горе/доле подиже топ, лево/десно вози тенк.</p>
+    <p><b>Стрелице лево</b> — вози тенк напред и назад.</p><p><b>Стрелице десно</b> — подижи и спуштај топ. Топ може скроз доле, да погодиш тенк кад ти приђе близу.</p>
     <p>Беле тачкице показују куда ће граната полетети.</p>
     <p>Бродови доводе тенкове и крокодил-тенкове на плажу. Не дај им до бункера!</p>
     <p>Ајкуле у мору су наше и једу непријатељске бродове.</p>
@@ -686,7 +687,7 @@ function screen(name){
   ui.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{audio();startLevel(+b.dataset.l)});
   ui.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>{const k=b.dataset.u,c=cost(save.up[k]);if(save.coins>=c){save.coins-=c;save.up[k]++;store();audio();sfx.win();screen('shop')}});
 }
-function pauseGame(){if(state!=='play')return;paused=true;for(const k of['shoot','air','joy'])ctrl[k].p=null;ctrl.joy.dx=ctrl.joy.dy=0;screen('pause')}
+function pauseGame(){if(state!=='play')return;paused=true;for(const k of BTNS)ctrl[k].p=null;screen('pause')}
 addEventListener('fullscreenchange',()=>setTimeout(resize,100));
 
 function start(d){loadSave(d);resize();screen('menu');requestAnimationFrame(loop)}
