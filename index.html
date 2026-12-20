@@ -99,7 +99,9 @@ const TANKS=[
  {id:'dzin',n:'Троцевни џин',d:'Три цеви: пуца три гранате одједном.',need:10,hp:1.15,rl:1.35,shots:[[.07,.55],[0,.55],[-.07,.55]],r:30},
  {id:'ovan',n:'Ован разбијач',d:'Две цеви, јак оклоп и рам којим набија тенкове!',need:20,hp:1.5,rl:1.1,shots:[[.035,.8],[-.035,.8]],r:32,ram:true},
  {id:'srce',n:'Црвено срце',d:'Огромне гранате са великом експлозијом.',need:30,hp:1.8,rl:1.5,shots:[[0,2.2]],r:62,big:true},
- {id:'prejaka',n:'Прејака цев',d:'Дуга цев и прејака цев пуцају заједно. Најјачи тенк!',need:50,hp:2.2,rl:1.7,shots:[[.03,1],[-.03,2.6]],r:70,big:true},
+ {id:'prejaka',n:'Прејака цев',d:'Дуга цев и прејака цев пуцају заједно.',need:50,hp:2.2,rl:1.7,shots:[[.03,1],[-.03,2.6]],r:70,big:true},
+ {id:'dvojka',n:'Две прејаке цеви',d:'Две огромне четвртасте цеви пуцају заједно.',need:60,hp:2.5,rl:1.8,shots:[[.02,1.7],[-.02,1.7]],r:66,big:true},
+ {id:'lobanja',n:'Мега лобања',d:'Мега цев и ракете одједном. Најјачи тенк од свих!',need:70,hp:2.8,rl:2,shots:[[0,2.8],[.22,.7],[.32,.7]],r:74,big:true},
 ];
 const owned=t=>save.lvl>t.need;
 function myTank(){const t=TANKS.find(t=>t.id===save.tank);return t&&owned(t)?t:TANKS[0]}
@@ -158,8 +160,11 @@ const ETYPES={
  arty:{w:84,h:36,hp:55,sp:30,fire:4.6,dmg:18,v:640,coin:8,col:'#8a7a5a'},
 };
 // boss on every 10th level; level 50 (and every 50th) is the blue giant with the super cannon
-function bossTier(n){return n%50===0?4:((n/10-1)%3)+1}
-const BCOL=['','#7d8a6a','#6f7a82','#5e5a50','#3a8fc8'];
+// boss order by level: 10,20,30,40,50,60,70, then all six repeat
+const BORDER=[1,2,3,1,4,5,6];
+function bossTier(n){const k=n/10;return k<=7?BORDER[k-1]:((k-8)%6)+1}
+const BCOL=['','#7d8a6a','#6f7a82','#5e5a50','#3a8fc8','#8a8f98','#4a4a52'];
+const BFRONT=[0,170,180,230,222,215,272]; // how far the boss reaches forward, so the player cannot drive into it
 function genLevel(n){
   const q=[];const cyc=Math.floor((n-1)/30);
   if(n%10===0){
@@ -188,7 +193,7 @@ function spawn(s){
 }
 function spawnBoss(tier){
   const m=1+Math.floor((level-1)/30)*.6;
-  const B=[null,{w:270,h:125,hp:1000,stop:760,name:'ТРОЦЕВНИ ЏИН'},{w:310,h:150,hp:1900,stop:740,name:'ОВАН РАЗБИЈАЧ'},{w:400,h:175,hp:3200,stop:730,name:'ЦРВЕНО СРЦЕ'},{w:420,h:180,hp:5200,stop:720,name:'ПРЕЈАКА ЦЕВ'}][tier];
+  const B=[null,{w:270,h:125,hp:1000,stop:760,name:'ТРОЦЕВНИ ЏИН'},{w:310,h:150,hp:1900,stop:740,name:'ОВАН РАЗБИЈАЧ'},{w:400,h:175,hp:3200,stop:730,name:'ЦРВЕНО СРЦЕ'},{w:420,h:180,hp:5200,stop:720,name:'ПРЕЈАКА ЦЕВ'},{w:400,h:170,hp:6500,stop:745,name:'ДВЕ ПРЕЈАКЕ ЦЕВИ'},{w:430,h:210,hp:8000,stop:760,name:'МЕГА ЛОБАЊА'}][tier];
   enemies.push({type:'boss',tier,x:W+B.w/2+20,y:G,w:B.w,h:B.h,hp:B.hp*m,max:B.hp*m,sp:40,stopX:B.stop,name:B.name,
     t1:3,t2:5,t3:8,t4:2,mode:'drive',flash:0,dmg:1+(m-1)*.5,coin:120*tier,charge:0});
   banner={txt:'БОС: '+B.name,t:3};sfx.big();
@@ -273,7 +278,8 @@ function update(dt){
   let mv=(ctrl.right.p!=null)-(ctrl.left.p!=null),am=(ctrl.up.p!=null)-(ctrl.down.p!=null);
   if(keys.ArrowLeft||keys.a)mv=-1;if(keys.ArrowRight||keys.d)mv=1;if(keys.ArrowUp||keys.w)am=1;if(keys.ArrowDown||keys.s)am=-1;
   if(!P.dead){
-    P.x=Math.min(560,Math.max(170,P.x+mv*170*dt));
+    const bs=enemies.find(e=>e.type==='boss'),lim=bs?Math.min(560,bs.x-BFRONT[bs.tier]-45):560;
+    P.x=Math.min(lim,Math.max(170,P.x+mv*170*dt));
     P.ang=Math.min(1.35,Math.max(-.7,P.ang+am*1.1*dt));
     if(ctrl.shoot.p!=null||keys[' '])shoot();
     if(keys.g){grenade();keys.g=false}
@@ -355,6 +361,21 @@ function bossAI(e,dt){
       e.x-=300*dt;
       if(e.x-e.w/2-30<=P.x+38){if(!P.dead){P.hp-=22*d;P.flash=.2;P.x=Math.max(170,P.x-70);shake=16;sfx.big();if(P.hp<=0){P.hp=0;P.dead=true;explode(P.x,G-20,60,0,'n',true)}}e.mode='back'}
     }else if(e.mode==='back'){e.x+=130*dt;if(e.x>=e.stopX){e.mode='fight';e.t3=9}}
+  }else if(e.tier===5){
+    // top gun: quick shells; two super barrels: glow, then fire one at the tank and one at the castle
+    if(e.t1<=0){e.t1=2.4;const[ox,oy]=L(110,-144);fireBallistic(ox,oy,P.x,G-20,640,15*d,{err:.12});sfx.eshot()}
+    if(e.t3<=0&&!e.charge){e.charge=1.6;banner={txt:'ПАЗИ — ДВЕ ПРЕЈАКЕ ЦЕВИ!',t:1.6};sfx.hit()}
+    if(e.charge){e.charge-=dt;for(const ly of[-111,-73]){const[ox,oy]=L(215,ly);if(Math.random()<.5)parts.push({x:ox+(Math.random()-.5)*50,y:oy+(Math.random()-.5)*40,vx:0,vy:0,life:.3,max:.3,col:'#ffd23a',sz:4})}
+      if(e.charge<=0){e.charge=0;e.t3=8;const[ax,ay]=L(215,-111),[bx2,by2]=L(215,-73);
+        fireBallistic(ax,ay,P.x,G-20,560,30*d,{err:.03,o:{r:90,big:true,kind:'mega'}});
+        setTimeout(()=>{if(e.hp>0)fireBallistic(bx2,by2,70,G-60,560,26*d,{err:.03,o:{r:90,big:true,kind:'mega'}})},350);shake=18;sfx.big()}}
+    if(e.t2<=0){e.t2=10;queue.push({t:'medium',d:0},{t:'rusher',d:1.5});spawnT=0}
+  }else if(e.tier===6){
+    // mega cannon, a 3x3 rocket pod on top, a small 2-rocket pod at the back
+    if(e.t1<=0){e.t1=3.6;[[270,-125],[270,-100]].forEach(([lx,ly],i)=>setTimeout(()=>{if(e.hp>0){const[ox,oy]=L(lx,ly);fireBallistic(ox,oy,P.x,G-20,620,20*d,{err:.1,o:{r:70,big:true,kind:'mega'}});sfx.eshot()}},i*280))}
+    if(e.t2<=0){e.t2=8;banner={txt:'РАКЕТЕ!',t:1};for(let i=0;i<9;i++)setTimeout(()=>{if(e.hp>0){const[ox,oy]=L(50,-212);fireBallistic(ox,oy,50+Math.random()*(P.x+120),G,600,10*d,{high:true,err:.04,o:{kind:'rocket'}});sfx.eshot()}},i*200)}
+    if(e.t4<=0){e.t4=5;for(let i=0;i<2;i++)setTimeout(()=>{if(e.hp>0){const[ox,oy]=L(-153,-188);fireBallistic(ox,oy,70,G-60,580,14*d,{high:true,err:.06,o:{kind:'rocket'}});sfx.eshot()}},i*300)}
+    if(e.t3<=0){e.t3=9;queue.push({t:'rusher',d:0},{t:'heavy',d:2});spawnT=0}
   }else if(e.tier===4){
     // long barrel: aimed shells; rear turret: shells at the castle; curved pipes: rockets; super cannon: charges, then a giant shot
     if(e.t1<=0){e.t1=3;const[ox,oy]=L(240,-140);fireBallistic(ox,oy,P.x,G-20,640,16*d,{err:.12});sfx.eshot()}
@@ -401,6 +422,14 @@ function tankArt(id,ang,rc,col){
     cx.lineWidth=2.5;cx.strokeStyle=INK;for(let i=0;i<3;i++){cx.beginPath();cx.moveTo(-18+i*4,-30);cx.lineTo(-16+i*4,-62);cx.stroke()}
     barrel(bx,by-6,48,9,ang+T.shots[0][0],dk);barrel(bx,by+6,48,9,ang+T.shots[1][0],dk);
     rr(-10,-68,32,40,3);fillStroke(col);rr(-4,-80,20,12,3);fillStroke(col,2.5);
+  }else if(id==='dvojka'){
+    tracks(-60,60,26);cx.beginPath();cx.moveTo(-58,-26);cx.lineTo(-58,-56);cx.lineTo(30,-56);cx.quadraticCurveTo(44,-54,44,-40);cx.lineTo(44,-26);cx.closePath();fillStroke(col,3);
+    cx.save();cx.translate(bx,by+6);cx.rotate(-ang);rr(0,-15,46,14,2);fillStroke(col,2.5);rr(0,1,46,14,2);fillStroke(col,2.5);rr(42,-14,5,28,1);fillStroke('#222',1.5);cx.restore();
+    barrel(-20,-66,44,6,ang,dk);rr(-50,-74,44,16,6);fillStroke(col,2.5);
+  }else if(id==='lobanja'){
+    tracks(-62,62,30);rr(-64,-64,112,40,18);fillStroke('#4a4a52',3);skull(-14,-44,.38);
+    cx.save();cx.translate(bx+14,by+8);cx.rotate(-ang);rr(0,-12,24,24,2);fillStroke(col,2.5);rr(22,-15,28,30,2);fillStroke(col,2.5);cx.restore();
+    rr(-30,-92,30,22,3);fillStroke('#666',2.5);cx.fillStyle='#ff8a1e';for(let i=0;i<3;i++){cx.beginPath();cx.arc(-24+i*9,-81,3.5,0,7);cx.fill()}
   }else if(id==='prejaka'){
     tracks(-60,60,26);rr(-60,-40,120,12,4);fillStroke(col,2.5);
     rr(-56,-60,20,20,3);fillStroke(col,2.5);barrel(-36,-52,14,5,-.25,'#777');
@@ -490,6 +519,30 @@ function boss3(e,col){
   barrel(150,-62,50,12,-.1,'#666');
   cx.beginPath();cx.moveTo(190,-58);cx.lineTo(230,-10);cx.lineTo(200,0);fillStroke('#888',3);
 }
+function skull(x,y,s){cx.save();cx.translate(x,y);cx.scale(s,s);cx.strokeStyle='#ff8a1e';cx.lineWidth=5;cx.lineCap='round';
+  cx.beginPath();cx.moveTo(-26,-22);cx.lineTo(26,22);cx.moveTo(26,-22);cx.lineTo(-26,22);cx.stroke();
+  for(const[a,b]of[[-26,-22],[26,22],[26,-22],[-26,22]]){cx.beginPath();cx.arc(a+(a<0?-3:3),b,4,0,7);cx.stroke()}
+  cx.beginPath();cx.arc(0,-4,17,0,7);cx.fillStyle='#4a4a52';cx.fill();cx.stroke();rr(-9,10,18,10,2);cx.fill();cx.stroke();
+  cx.fillStyle='#ff8a1e';cx.beginPath();cx.ellipse(-6,-6,4,5,0,0,7);cx.ellipse(6,-6,4,5,0,0,7);cx.fill();cx.restore()}
+function boss5(e,col){
+  tracks(-200,200,56);
+  cx.beginPath();cx.moveTo(-195,-56);cx.lineTo(-195,-128);cx.lineTo(110,-128);cx.quadraticCurveTo(140,-126,142,-90);cx.lineTo(142,-56);cx.closePath();fillStroke(col,4);
+  cx.strokeStyle=INK;cx.lineWidth=2.5;cx.beginPath();cx.moveTo(-120,-80);cx.lineTo(-90,-118);cx.moveTo(-110,-112);cx.lineTo(-98,-104);cx.moveTo(40,-70);cx.lineTo(70,-110);cx.moveTo(60,-72);cx.lineTo(78,-90);cx.stroke();
+  for(const y of[-128,-90]){rr(138,y,78,36,3);fillStroke(col,4);rr(208,y+4,10,28,2);fillStroke('#222',2)}
+  if(e.charge){const k=1-e.charge/1.6;for(const y of[-111,-73]){cx.beginPath();cx.arc(222,y,8+k*14,0,7);cx.fillStyle=`rgba(255,210,58,${.4+k*.5})`;cx.fill()}}
+  barrel(-10,-144,120,13,0,'#666');rr(-130,-162,122,36,8);fillStroke(col,3);cx.beginPath();cx.arc(-10,-144,10,0,7);fillStroke('#777',2.5);
+}
+function boss6(e,col){
+  tracks(-205,205,60);
+  rr(-215,-160,370,104,46);fillStroke(col,4);rr(-200,-148,340,80,38);cx.lineWidth=2;cx.strokeStyle='#22222a';cx.stroke();
+  skull(-50,-106,.95);
+  rr(150,-150,56,62,4);fillStroke(col,3);rr(204,-160,68,80,4);fillStroke(col,4);rr(264,-150,10,60,2);fillStroke('#222',2);
+  rr(-22,-200,40,44,3);fillStroke(col,3);
+  rr(18,-232,64,54,3);fillStroke('#666',3);cx.fillStyle='#ff8a1e';for(let i=0;i<3;i++)for(let j=0;j<3;j++){cx.beginPath();cx.ellipse(30+i*20,-220+j*16,7,6,0,0,7);cx.fill()}
+  cx.beginPath();cx.ellipse(108,-210,28,20,0,0,7);fillStroke('#888',3);
+  cx.lineWidth=4;cx.strokeStyle=INK;cx.beginPath();cx.moveTo(-150,-160);cx.lineTo(-150,-172);cx.stroke();
+  rr(-172,-210,40,40,3);fillStroke('#666',3);cx.fillStyle='#ff8a1e';cx.beginPath();cx.ellipse(-160,-198,8,6,0,0,7);cx.ellipse(-144,-198,8,6,0,0,7);cx.fill();
+}
 function boss4(e,col){
   tracks(-200,200,52);
   rr(-195,-74,390,24,6);fillStroke(col,4);
@@ -508,7 +561,7 @@ function drawBoss(e){
   cx.save();cx.translate(e.x,e.y);cx.scale(-1,1);
   const col=e.flash>0?'#fff':BCOL[e.tier];
   if(e.mode==='charge')cx.translate(Math.random()*4,0);
-  [null,boss1,boss2,boss3,boss4][e.tier](e,col);
+  [null,boss1,boss2,boss3,boss4,boss5,boss6][e.tier](e,col);
   cx.restore();
 }
 function drawBase(){
@@ -627,7 +680,7 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 const tankSVG=`<svg viewBox="0 0 220 120" class="boss-pic" style="width:min(260px,70%)"><g stroke="#1d1a16" stroke-width="4" stroke-linejoin="round"><text x="70" y="22" font-family="Rubik" font-weight="900" font-size="24" fill="#ffc21a" stroke-width="3">ЈА</text><path d="M88 28v22m-8-8l8 8 8-8" fill="none"/><rect x="40" y="88" width="140" height="28" rx="14" fill="#3d3b36"/><path d="M48 88h124l-8-16H58z" fill="#ffc21a"/><path d="M80 72l6-22h40l8 22z" fill="#ffc21a"/><rect x="128" y="52" width="70" height="10" rx="3" fill="#d99c00"/></g></svg>`;
 function bossPic(t){
   const c=document.createElement('canvas');c.width=460;c.height=220;const g=c.getContext('2d');
-  const sv=[cx,sc,dpr];cx=g;g.translate(230,205);g.scale(.95,.95);const e={tier:t};[null,boss1,boss2,boss3,boss4][t](e,BCOL[t]);cx=sv[0];
+  const sv=[cx,sc,dpr];cx=g;const k=t===6?.78:t>=4?.9:.95;g.translate(t===6?200:230,212);g.scale(k,k);const e={tier:t};[null,boss1,boss2,boss3,boss4,boss5,boss6][t](e,BCOL[t]);cx=sv[0];
   return c.toDataURL();
 }
 function tankPic(id,o){
