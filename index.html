@@ -141,11 +141,11 @@ const sfx={
 };
 
 /* ---------- game state ---------- */
-let state='menu',level=1,P,base,enemies=[],shots=[],parts=[],texts=[],queue=[],spawnT=0,shake=0,endT=0,banner=null,earned=0,time=0,paused=false;
+let helpers=[],state='menu',level=1,P,base,enemies=[],shots=[],parts=[],texts=[],queue=[],spawnT=0,shake=0,endT=0,banner=null,earned=0,time=0,paused=false;
 const keys={};
 // left thumb drives, right thumb aims and shoots
-const ctrl={left:{x:62,y:470,r:44,p:null},right:{x:166,y:470,r:44,p:null},gren:{x:640,y:474,r:42,p:null},shoot:{x:756,y:462,r:56,p:null},up:{x:892,y:410,r:40,p:null},down:{x:892,y:496,r:40,p:null},pause:{x:928,y:30,r:22}};
-const BTNS=['left','right','gren','shoot','up','down'],HOLD=['left','right','up','down'];
+const ctrl={left:{x:62,y:470,r:44,p:null},right:{x:166,y:470,r:44,p:null},gren:{x:640,y:474,r:42,p:null},help:{x:300,y:474,r:38,p:null},shoot:{x:756,y:462,r:56,p:null},up:{x:892,y:410,r:40,p:null},down:{x:892,y:496,r:40,p:null},pause:{x:928,y:30,r:22}};
+const BTNS=['left','right','help','gren','shoot','up','down'],HOLD=['left','right','up','down'];
 
 function stats(){
   const u=save.up,T=myTank();
@@ -201,9 +201,9 @@ function spawnBoss(tier){
 
 function startLevel(n){
   level=n;const s=stats();
-  P={x:190,hp:s.maxhp,max:s.maxhp,ang:.6,reloadT:0,gren:s.gren,grenT:0,flash:0,recoil:0,dead:false};
+  P={x:190,hp:s.maxhp,max:s.maxhp,ang:.6,reloadT:0,gren:s.gren,grenT:0,help:1,flash:0,recoil:0,dead:false};
   base={hp:s.basehp,max:s.basehp,flash:0};
-  enemies=[];shots=[];parts=[];texts=[];queue=genLevel(n);spawnT=1.2;earned=0;endT=0;banner=n%10===0?null:{txt:'НИВО '+n,t:1.8};
+  helpers=[];enemies=[];shots=[];parts=[];texts=[];queue=genLevel(n);spawnT=1.2;earned=0;endT=0;banner=n%10===0?null:{txt:'НИВО '+n,t:1.8};
   state='play';paused=false;ui.classList.remove('show');
 }
 
@@ -235,6 +235,7 @@ function explode(x,y,r,dmg,own,big){
       if(e.type==='boss'&&e.tier===3){const ex=e.x-10,ey=e.y-e.h*.62;if(Math.hypot(x-ex,y-ey)<38){dd*=2;texts.push({x,y:y-30,t:1,txt:'КРИТИЧНО!',col:'#e4002b'})}}
       hurt(e,dd)}}
   }else{
+    if(dmg>0)for(const h of helpers){if(h.hp<=0)continue;const dh=rectDist(x,y,h.x-24,G-30,h.x+24,G);if(dh<r){h.hp-=dmg*(dh<6?1:1-.6*dh/r);h.flash=.15;if(h.hp<=0)explode(h.x,G-15,40,0,'n')}}
     const d=rectDist(x,y,...pRect());if(d<r&&!P.dead){P.hp-=dmg*(d<6?1:1-.6*d/r);P.flash=.15;if(P.hp<=0){P.hp=0;P.dead=true;explode(P.x,G-20,60,0,'n',true)}}
     const d2=rectDist(x,y,...BASE);if(d2<r){base.hp-=dmg*(d2<6?1:1-.6*d2/r);base.flash=.15;if(base.hp<0)base.hp=0}
   }
@@ -262,6 +263,12 @@ function grenade(){
   shots.push({x:mx,y:my,vx:Math.cos(P.ang)*PV,vy:-Math.sin(P.ang)*PV,own:'p',dmg:s.dmg*3.2,r:95,kind:'gren',g:1,big:true});
   P.gren--;P.grenT=.6;P.recoil=1.5;sfx.shot();smoke(mx,my);
 }
+// three small helper tanks that aim and fire by themselves for a while
+function callHelpers(){
+  if(P.help<=0||P.dead||state!=='play'||helpers.length)return;P.help--;
+  helpers=[-80,80,150].map((off,i)=>({off,x:-40-i*50,hp:60,max:60,cd:1+i*.4,ang:.5,t:25,flash:0}));
+  texts.push({x:W/2,y:170,t:1.4,txt:'Помоћ стиже!',col:'#ffc21a'});sfx.win();
+}
 function smoke(x,y){for(let i=0;i<8;i++)parts.push({x,y,vx:(Math.random()-.3)*80,vy:-Math.random()*60,life:.6,max:.6,col:'#ccc',sz:5+Math.random()*5})}
 
 /* ---------- update ---------- */
@@ -283,9 +290,17 @@ function update(dt){
     P.ang=Math.min(1.35,Math.max(-.7,P.ang+am*1.1*dt));
     if(ctrl.shoot.p!=null||keys[' '])shoot();
     if(keys.g){grenade();keys.g=false}
+    if(keys.h){callHelpers();keys.h=false}
   }
   P.reloadT=Math.max(0,P.reloadT-dt);P.grenT=Math.max(0,P.grenT-dt);P.flash=Math.max(0,P.flash-dt);P.recoil=Math.max(0,P.recoil-dt*5);base.flash=Math.max(0,base.flash-dt);
 
+  // helper tanks drive in from the castle, keep their spot next to the player and shoot
+  for(const h of helpers){h.t-=dt;h.flash=Math.max(0,h.flash-dt);
+    const want=h.t>0?Math.min(600,Math.max(150,P.x+h.off)):-80;h.x+=Math.sign(want-h.x)*Math.min(Math.abs(want-h.x),200*dt);
+    h.cd-=dt;if(h.t>0&&h.cd<=0){let t=null,bd=1e9;for(const e of enemies){if(e.hp<=0||e.x>W-10)continue;const d=Math.abs(e.x-h.x);if(d<bd){bd=d;t=e}}
+      if(t){const tx=t.x+(Math.random()-.5)*20,ty=t.y-t.h/2,v=t.type==='heli'?520:600,dir=tx<h.x?-1:1,a=t.type==='heli'?Math.atan2(h.x<tx?G-30-ty:G-30-ty,Math.abs(tx-h.x))+.15:aimAngle(h.x,G-30,tx,ty,v,false);
+        h.ang=a;shots.push({x:h.x+dir*20,y:G-30,vx:dir*v*Math.cos(a),vy:-v*Math.sin(a),own:'p',dmg:stats().dmg*.5,r:28,kind:'shell',g:1});h.cd=2.2+Math.random()*.4;sfx.eshot()}else h.cd=.4}}
+  helpers=helpers.filter(h=>h.hp>0&&(h.t>0||h.x>-60));
   // spawning
   if(queue.length){spawnT-=dt;const alive=enemies.filter(e=>e.type!=='boss').length;
     if(spawnT<=0&&alive<6){const s=queue.shift();spawn(s);spawnT=queue.length?queue[0].d:0}}
@@ -298,6 +313,7 @@ function update(dt){
     if(e.type==='rusher'){
       e.x-=e.sp*dt;
       if(!P.dead&&Math.abs(e.x-P.x)<(e.w/2+36)){e.hp=0;explode(e.x,G-15,55,e.dmg,'e');continue}
+      if(helpers.some(h=>h.t>0&&Math.abs(e.x-h.x)<e.w/2+24)){e.hp=0;explode(e.x,G-15,55,e.dmg,'e');continue}
       if(e.x-e.w/2<BASE[2]){e.hp=0;explode(e.x,G-15,55,e.dmg*1.2,'e');continue}
     }else{
       const stop=e.type==='heli'?Math.max(e.stopX,P.x+150):Math.max(e.stopX,minX);
@@ -629,6 +645,11 @@ function drawControls(){
   cx.beginPath();cx.arc(gr.x+gr.r*.72,gr.y-gr.r*.72,15,0,7);cx.fillStyle='#e4002b';cx.fill();cx.lineWidth=3;cx.strokeStyle=INK;cx.stroke();
   cx.fillStyle='#fff';cx.font='900 16px Rubik,sans-serif';cx.fillText(P.gren,gr.x+gr.r*.72,gr.y-gr.r*.72+6);
   label('ГРАНАТА',gr.x,gr.y+gr.r+16);
+  const hb=ctrl.help;btn(hb,hb.p!=null);cx.save();cx.globalAlpha=P.help>0&&!helpers.length?1:.35;cx.translate(hb.x,hb.y+12);cx.scale(.38,.38);
+  for(const o of[-34,34]){cx.save();cx.translate(o,-6);tankArt('zuti',.4,0,'#ffc21a');cx.restore()}cx.save();cx.translate(0,8);tankArt('zuti',.4,0,'#ffc21a');cx.restore();cx.restore();
+  cx.beginPath();cx.arc(hb.x+hb.r*.72,hb.y-hb.r*.72,14,0,7);cx.fillStyle='#e4002b';cx.fill();cx.lineWidth=3;cx.strokeStyle=INK;cx.stroke();
+  cx.fillStyle='#fff';cx.font='900 15px Rubik,sans-serif';cx.textAlign='center';cx.fillText(P.help,hb.x+hb.r*.72,hb.y-hb.r*.72+5);
+  label('ПОМОЋ',hb.x,hb.y+hb.r+16);
 }
 function drawHUD(){
   cx.textAlign='left';cx.font='900 22px Rubik,sans-serif';cx.lineWidth=4;cx.strokeStyle=INK;cx.fillStyle='#fff';
@@ -647,7 +668,7 @@ function draw(){
   cx.setTransform(sc*dpr,0,0,sc*dpr,0,0);
   cx.save();if(shake>0)cx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
   drawBG();
-  if(P){drawBase();for(const e of enemies)e.type==='boss'?drawBoss(e):drawEnemy(e);drawPlayer();if(state==='play')drawPreview();drawShots();drawParts()}
+  if(P){drawBase();for(const e of enemies)e.type==='boss'?drawBoss(e):drawEnemy(e);for(const h of helpers){cx.save();cx.translate(h.x,G);cx.scale(.55,.55);tankArt('zuti',h.ang,0,h.flash>0?'#fff':'#ffc21a');cx.restore();if(h.hp<h.max)hpBar(h.x-20,G-48,40,5,h.hp/h.max)}drawPlayer();if(state==='play')drawPreview();drawShots();drawParts()}
   cx.restore();
   if(P&&state==='play'){drawControls();drawHUD()}
 }
@@ -664,7 +685,7 @@ cv.addEventListener('pointerdown',ev=>{
   if(Math.hypot(x-ctrl.pause.x,y-ctrl.pause.y)<34){pauseGame();return}
   if(paused)return;
   const k=which(x,y,BTNS);if(!k)return;ctrl[k].p=ev.pointerId;
-  if(k==='shoot')shoot();if(k==='gren')grenade();
+  if(k==='shoot')shoot();if(k==='gren')grenade();if(k==='help')callHelpers();
   try{cv.setPointerCapture(ev.pointerId)}catch(e){}
 });
 // a finger can slide between the two driving or the two aiming buttons
@@ -703,10 +724,11 @@ function screen(name){
     h=`<div class="card"><h2>Како се игра</h2>
     <p><b>Велико жуто дугме</b> — пуцај из топа (држи за пуцање стално).</p>
     <p><b>Црвено дугме</b> — граната: велика експлозија, мало их имаш.</p>
+    <p><b>Дугме „Помоћ“</b> — стижу три мала тенка који сами пуцају. Једном по нивоу.</p>
     <p><b>Стрелице лево</b> — вози тенк напред и назад.</p><p><b>Стрелице десно</b> — подижи и спуштај топ. Топ може скроз доле, да погодиш тенк кад ти приђе близу.</p>
     <p>Беле тачкице показују куда ће граната полетети.</p>
     <p>Црвени тенкић са знаком <b>!</b> јури на тврђаву — среди га пре него што стигне!</p>
-    <p class="note">На рачунару: стрелице, размак за пуцање, G за гранату, P за паузу.</p>
+    <p class="note">На рачунару: стрелице, размак за пуцање, G за гранату, H за помоћ, P за паузу.</p>
     <div class="row"><button id="back">Назад</button></div></div>`;
   }else if(name==='levels'){
     let b='';for(let i=1;i<=Math.max(save.lvl,1);i++)b+=`<button data-l="${i}" class="${i%10===0?'boss':''}">${i}</button>`;
